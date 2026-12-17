@@ -1,53 +1,105 @@
 
-name: CI/CD Pipeline with Tomcat
+name: Java Application Deployment to Tomcat
 
 on:
   push:
     branches:
-         master
+      - dev
+
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Select Tomcat Environment
+        required: true
+        type: choice
+        options:
+          - dev
+          - test
+          - pre-prod
+          - prod
 
 jobs:
+
+  # BUILD STAGE
   build:
+    name: Build Java Application
     runs-on: ubuntu-latest
 
     steps:
 
-      # 1. Checkout Source Code
-      - name: Checkout Source
+      - name: Checkout GitHub Code
         uses: actions/checkout@v4
 
-      # 2. Setup Java 17
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
 
-      # 3. Validate
-      - name: Validate
-        run: mvn validate
-
-      # 4. Compile
-      - name: Compile
-        run: mvn compile
-
-      # 5. Test
-      - name: Test
-        run: mvn test
-
-      # 6. Package WAR
-      - name: Package
+      - name: Build Using Maven
         run: mvn clean package
 
-      # 7. Deploy to Tomcat
-      - name: Deploy to Tomcat
+      - name: Generate WAR File
+        run: ls -lh target/*.war
+
+      - name: Upload WAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-war
+          path: target/*.war
+
+  # DEPLOY STAGE
+  deploy:
+    name: Deploy to Tomcat
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: ${{ inputs.environment || 'dev' }}
+
+    steps:
+
+      - name: Download WAR Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: java-war
+          path: deploy
+
+      - name: Setup SSH Agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.TOMCAT_SSH_KEY }}
+
+      - name: Configure SSH
         run: |
-          mvn org.codehaus.cargo:cargo-maven3-plugin:1.10.13:redeploy \
-            -Dcargo.remote.url=${{ secrets.TOMCAT_URL }} \
-            -Dcargo.remote.username=${{ secrets.TOMCAT_USERNAME }} \
-            -Dcargo.remote.password=${{ secrets.TOMCAT_PASSWORD }} \
-            -Dcargo.deployable=target/*.war \
-            -Dcargo.container=tomcat9 \
-            -Dcargo.protocol=http
-            
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "${{ secrets.TOMCAT_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Copy WAR File to Tomcat
+        run: |
+          scp -o StrictHostKeyChecking=yes \
+          deploy/*.war \
+          ${{ secrets.TOMCAT_USER }}@${{ secrets.TOMCAT_HOST }}:/tmp/application.war
+
+      - name: Deploy Application on Tomcat
+        run: |
+          ssh -o StrictHostKeyChecking=yes \
+          ${{ secrets.TOMCAT_USER }}@${{ secrets.TOMCAT_HOST }} \
+          "sudo rm -rf /opt/tomcat/webapps/ROOT &&
+          sudo install -o tomcat -g tomcat -m 0644 \
+          /tmp/application.war /opt/tomcat/webapps/ROOT.war &&
+          rm -f /tmp/application.war &&
+          sudo systemctl restart tomcat"
+
+      - name: Verify Tomcat Deployment
+        run: |
+          ssh -o StrictHostKeyChecking=yes \
+          ${{ secrets.TOMCAT_USER }}@${{ secrets.TOMCAT_HOST }} \
+          "sudo systemctl is-active tomcat &&
+          curl -fsS http://localhost:8080/"
+
+      - name: Deployment Completed
+        run: echo "Application deployed successfully!"
