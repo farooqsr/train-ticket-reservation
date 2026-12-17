@@ -1,14 +1,13 @@
-name: CI/CD Pipeline with SonarQube
+
+name: CI/CD Pipeline with Tomcat
 
 on:
   push:
     branches:
-      - master
+         master
 
 jobs:
-
   build:
-
     runs-on: ubuntu-latest
 
     steps:
@@ -16,7 +15,6 @@ jobs:
       # 1. Checkout Source Code
       - name: Checkout Source
         uses: actions/checkout@v4
-
 
       # 2. Setup Java 17
       - name: Setup Java 17
@@ -26,35 +24,30 @@ jobs:
           java-version: '17'
           cache: maven
 
-
       # 3. Validate
       - name: Validate
         run: mvn validate
-
 
       # 4. Compile
       - name: Compile
         run: mvn compile
 
-
       # 5. Test
       - name: Test
         run: mvn test
 
-
-      # 6. Package
+      # 6. Package WAR
       - name: Package
-        run: mvn package
+        run: mvn clean package
 
-
-      # 7. SonarQube Scan
-      - name: SonarQube Scan
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      # 7. Deploy to Tomcat
+      - name: Deploy to Tomcat
         run: |
-          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
-            -Dsonar.projectKey=train \
-            -Dsonar.projectName=TrainBook \
-            -Dsonar.host.url="$SONAR_HOST_URL" \
-            -Dsonar.token="$SONAR_TOKEN"
+          mvn org.codehaus.cargo:cargo-maven3-plugin:1.10.13:redeploy \
+            -Dcargo.remote.url=${{ secrets.TOMCAT_URL }} \
+            -Dcargo.remote.username=${{ secrets.TOMCAT_USERNAME }} \
+            -Dcargo.remote.password=${{ secrets.TOMCAT_PASSWORD }} \
+            -Dcargo.deployable=target/*.war \
+            -Dcargo.container=tomcat9 \
+            -Dcargo.protocol=http
+            
