@@ -48,10 +48,10 @@ jobs:
       # 8. Deploy WAR to Tomcat
       - name: Deploy to Tomcat
         run: |
-          curl --fail --show-error \
-          --user "${{ secrets.TOMCAT_USERNAME }}:${{ secrets.TOMCAT_PASSWORD }}" \
-          --upload-file target/*.war \
-          "${{ secrets.TOMCAT_URL }}/manager/text/deploy?path=/myapp&update=true"
+         curl --fail --show-error \
+           --user "${{ secrets.TOMCAT_USERNAME }}:${{ secrets.TOMCAT_PASSWORD }}" \
+           --upload-file target/*.war \
+           "http://${{ secrets.TOMCAT_URL }}/manager/text/deploy?path=/myapp&update=true"
 
       # 9. Deployment Status
       - name: Deployment Success
