@@ -57,3 +57,12 @@ jobs:
             --user "${TOMCAT_USERNAME}:${TOMCAT_PASSWORD}" \
             --upload-file target/*.war \
             "${TOMCAT_URL}/manager/text/deploy?path=/myapp&update=true"
+        # SonarQube Analysis
+      - name: SonarQube Analysis
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          mvn sonar:sonar \
+            -Dsonar.projectKey=your-project-key \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token=$SONAR_TOKEN
