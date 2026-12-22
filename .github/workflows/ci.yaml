@@ -6,54 +6,46 @@ on:
       - dev
 
 jobs:
+
   build:
     runs-on: ubuntu-latest
 
     steps:
-
-      # 1. Checkout Source Code
-      - name: Checkout Source
+      - name: Checkout Code
         uses: actions/checkout@v4
 
-      # 2. Setup Java 17
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
 
-      # 3. Validate
-      - name: Validate
-        run: mvn validate
+      - name: Build WAR
+        run: mvn clean package
 
-      # 4. Compile
-      - name: Compile
-        run: mvn compile
+      - name: Upload WAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-war
+          path: target/*.war
 
-      # 5. Test
-      - name: Test
-        run: mvn test
+  deploy:
+    runs-on: ubuntu-latest
 
-      # 6. Package
-      - name: Package
-        run: mvn package
+    needs: build
 
-      # 7. Verify WAR File
-      - name: Verify WAR
-        run: |
-          ls -lh target/*.war
-          test -f target/*.war
+    environment: dev
 
+    steps:
+      - name: Download WAR
+        uses: actions/download-artifact@v4
+        with:
+          name: application-war
+          path: target/
 
-      # Deploy WAR to Tomcat using Manager API
       - name: Deploy to Tomcat
-        env:
-          TOMCAT_URL: ${{ secrets.TOMCAT_URL }}
-          TOMCAT_USERNAME: ${{ secrets.TOMCAT_USERNAME }}
-          TOMCAT_PASSWORD: ${{ secrets.TOMCAT_PASSWORD }}
         run: |
           curl --fail --show-error \
-            --user "${TOMCAT_USERNAME}:${TOMCAT_PASSWORD}" \
+            --user "${{ secrets.TOMCAT_USERNAME }}:${{ secrets.TOMCAT_PASSWORD }}" \
             --upload-file target/*.war \
-            "${TOMCAT_URL}/manager/text/deploy?path=/myapp&update=true"
+            "${{ secrets.TOMCAT_URL }}/manager/text/deploy?path=/myapp&update=true"
